@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Fantasma Adventure</title>
+
+<style>
+body{
+    margin:0;
+    background:#000;
+    color:#fff;
+    font-family:Arial, sans-serif;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+}
+#app{ width:360px; max-width:95vw; text-align:center; }
+canvas{
+    background:linear-gradient(#001,#112);
+    border:2px solid #00ffcc;
+    border-radius:12px;
+}
+#hud{
+    display:flex;
+    justify-content:space-between;
+    font-size:12px;
+    margin-bottom:4px;
+}
+#controls{
+    display:flex;
+    justify-content:space-around;
+    margin-top:6px;
+}
+button{
+    width:30%;
+    padding:14px;
+    font-size:18px;
+    border:none;
+    border-radius:10px;
+    background:#00ffcc;
+    font-weight:bold;
+}
+.hidden{display:none;}
+</style>
+</head>
+
+<body>
+
+<div id="app">
+
+<!-- MENU -->
+<div id="menu">
+    <h2>👻 FANTASMA ADVENTURE 👻</h2>
+    <p style="font-size:13px">
+        Un espíritu atrapado entre mundos.<br>
+        Corre. Salta. Sobrevive.
+    </p>
+    <button onclick="startGame()">JUGAR</button>
+    <p>Continuar en nivel <span id="savedLevel">1</span></p>
+</div>
+
+<!-- GAME -->
+<div id="game" class="hidden">
+    <div id="hud">
+        <div>❤️ <span id="lives">3</span></div>
+        <div>⭐ <span id="score">0</span></div>
+        <div>⏱️ <span id="time">120</span></div>
+        <div>🗺️ N<span id="level">1</span></div>
+    </div>
+
+    <canvas id="canvas" width="320" height="400"></canvas>
+
+    <div id="controls">
+        <button ontouchstart="left=true" ontouchend="left=false">⬅️</button>
+        <button ontouchstart="jump()">⬆️</button>
+        <button ontouchstart="right=true" ontouchend="right=false">➡️</button>
+    </div>
+</div>
+
+<!-- END -->
+<div id="end" class="hidden">
+    <h2>👑 FIN DEL JUEGO 👑</h2>
+    <p>
+        Fantasma ha roto el ciclo.<br>
+        Gracias por jugar.
+    </p>
+    <p style="font-size:12px">
+        Creado por:<br>
+        <b>Fantasma Adventure Studio</b>
+    </p>
+    <button onclick="restart()">REINICIAR</button>
+</div>
+
+</div>
+
+<script>
+const c = document.getElementById("canvas");
+const ctx = c.getContext("2d");
+
+let left=false, right=false;
+let gravity=0.9;
+let camX=0;
+
+let level = Number(localStorage.getItem("level")) || 1;
+document.getElementById("savedLevel").textContent = level;
+
+let lives=3, score=0, time=120;
+let playing=false;
+
+let player, platforms, enemies, goal, checkpoint;
+
+function startGame(){
+    document.getElementById("menu").classList.add("hidden");
+    document.getElementById("game").classList.remove("hidden");
+    loadLevel();
+    playing=true;
+}
+
+function loadLevel(){
+    document.getElementById("level").textContent = level;
+    document.getElementById("lives").textContent = lives;
+    document.getElementById("score").textContent = score;
+    time = 120 - level*10;
+
+    player = {x:50,y:250,w:30,h:30,vy:0,jumps:0};
+
+    checkpoint = {x:50,y:250};
+
+    platforms=[];
+    enemies=[];
+
+    let length = 2000 + level*500;
+
+    for(let i=0;i<length;i+=150){
+        platforms.push({x:i,y:370,w:120,h:30});
+        if(i%300===0){
+            platforms.push({x:i+60,y:280,w:80,h:10});
+        }
+    }
+
+    for(let i=400;i<length-400;i+=500){
+        enemies.push({x:i,y:340,w:25,h:25,dir:1});
+    }
+
+    goal = {x:length-100,y:300,w:50,h:50};
+}
+
+function jump(){
+    if(player.jumps<2){
+        player.vy=-12;
+        player.jumps++;
+    }
+}
+
+function collide(a,b){
+    return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;
+}
+
+function update(){
+    if(!playing) return;
+    ctx.clearRect(0,0,c.width,c.height);
+
+    if(left) player.x-=3+level;
+    if(right) player.x+=3+level;
+
+    player.vy+=gravity;
+    player.y+=player.vy;
+
+    camX = player.x - 80;
+
+    ctx.save();
+    ctx.translate(-camX,0);
+
+    // plataformas
+    ctx.fillStyle="#00ffcc";
+    platforms.forEach(p=>{
+        ctx.fillRect(p.x,p.y,p.w,p.h);
+        if(collide(player,p) && player.vy>=0){
+            player.y=p.y-player.h;
+            player.vy=0;
+            player.jumps=0;
+            checkpoint={x:p.x,y:player.y};
+        }
+    });
+
+    // enemigos
+    ctx.fillStyle="#ff0044";
+    enemies.forEach(e=>{
+        e.x+=e.dir*(1+level*0.5);
+        if(e.x<0 || e.x>goal.x) e.dir*=-1;
+        ctx.fillRect(e.x,e.y,e.w,e.h);
+
+        if(collide(player,e)){
+            lives--;
+            document.getElementById("lives").textContent=lives;
+            player.x=checkpoint.x;
+            player.y=checkpoint.y;
+            if(lives<=0) return gameOver();
+        }
+    });
+
+    // meta
+    ctx.fillStyle = level<3 ? "#ffd700" : "#aa00ff";
+    ctx.fillRect(goal.x,goal.y,goal.w,goal.h);
+
+    if(collide(player,goal)){
+        level++;
+        localStorage.setItem("level",level);
+        score+=1000;
+        if(level>3){
+            endGame();
+            return;
+        }
+        loadLevel();
+    }
+
+    // jugador
+    ctx.fillStyle="#fff";
+    ctx.fillRect(player.x,player.y,player.w,player.h);
+
+    ctx.restore();
+
+    if(player.y>c.height){
+        lives--;
+        player.x=checkpoint.x;
+        player.y=checkpoint.y;
+        if(lives<=0) gameOver();
+    }
+
+    score++;
+    document.getElementById("score").textContent=score;
+}
+
+function gameOver(){
+    playing=false;
+    alert("💀 GAME OVER 💀\nScore: "+score);
+    localStorage.clear();
+    location.reload();
+}
+
+function endGame(){
+    playing=false;
+    document.getElementById("game").classList.add("hidden");
+    document.getElementById("end").classList.remove("hidden");
+}
+
+function restart(){
+    localStorage.clear();
+    location.reload();
+}
+
+setInterval(update,30);
+setInterval(()=>{
+    if(playing && time>0){
+        time--;
+        document.getElementById("time").textContent=time;
+        if(time===0) gameOver();
+    }
+},1000);
+</script>
+
+</body>
+</html>
